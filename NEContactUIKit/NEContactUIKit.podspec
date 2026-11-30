@@ -26,7 +26,7 @@ Pod::Spec.new do |s|
   s.source_files = 'NEContactUIKit/Classes/**/*'
   s.resource = 'NEContactUIKit/Assets/**/*'
 
-  s.dependency NEChatKit.name
+  s.dependency NEChatKit.name, YXConfig.imuikit_version
   s.dependency NEBaseUIKit.name
   s.dependency MJRefresh.name
 
