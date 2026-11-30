@@ -27,7 +27,7 @@ Pod::Spec.new do |s|
   s.resource = 'NETeamUIKit/Assets/**/*'
 
   s.dependency NEChatUIKit.name
-  s.dependency NEChatKit.name
+  s.dependency NEChatKit.name, YXConfig.imuikit_version
   s.dependency NEBaseUIKit.name
 
 end

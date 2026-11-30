@@ -27,7 +27,7 @@ Pod::Spec.new do |s|
   s.resource = 'NELocalConversationUIKit/Assets/**/*'
 
   s.dependency NEBaseUIKit.name
-  s.dependency NEChatKit.name
+  s.dependency NEChatKit.name, YXConfig.imuikit_version
   s.dependency MJRefresh.name
 
 end

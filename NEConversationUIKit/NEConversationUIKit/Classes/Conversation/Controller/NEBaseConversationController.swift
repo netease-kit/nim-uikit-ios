@@ -501,16 +501,9 @@ open class NEBaseConversationController: UIViewController, UIGestureRecognizerDe
       return
     }
 
-    viewModel.getConversationListByPage { [weak self] error, finished in
+    viewModel.getConversationListByPage { [weak self] _, _ in
       self?.isRequestedData = true
-      if finished == true, self?.viewModel.syncFinished == true {
-        self?.tableView.mj_footer?.endRefreshingWithNoMoreData()
-        DispatchQueue.main.async {
-          self?.tableView.mj_footer = nil
-        }
-      } else {
-        self?.tableView.mj_footer?.endRefreshing()
-      }
+      self?.tableView.mj_footer?.endRefreshing()
       self?.delegate?.onDataLoaded?()
       self?.reloadTableView()
     }
@@ -518,10 +511,12 @@ open class NEBaseConversationController: UIViewController, UIGestureRecognizerDe
 
   open func requestData() {
     NEALog.infoLog(className() + " [Performance]", desc: #function + " start, syncFinished:\(viewModel.syncFinished), timestamp: \(Date().timeIntervalSince1970)")
-    viewModel.getConversationListByPage { [weak self] error, finished in
+    viewModel.getConversationListByPage { [weak self] error, _ in
       NEALog.infoLog(NEBaseConversationController.className() + " [Performance]", desc: #function + " onSuccess, syncFinished:\(self?.viewModel.syncFinished ?? false), timestamp: \(Date().timeIntervalSince1970)")
 
       self?.viewModel.getAIUserList()
+      self?.tableView.mj_footer?.endRefreshing()
+      self?.updateConversationListFooter()
 
       if let err = error {
         self?.showToast(err.localizedDescription)
@@ -531,12 +526,6 @@ open class NEBaseConversationController: UIViewController, UIGestureRecognizerDe
           desc: "CALLBACK requestData failed，error = \(error!)"
         )
       } else {
-        if finished == true, self?.viewModel.syncFinished == true {
-          DispatchQueue.main.async {
-            self?.tableView.mj_footer = nil
-          }
-        }
-
         if let normalDatas = self?.viewModel.conversationListData {
           self?.conversationGroupViewModel.refreshVirtualCounts(allData: normalDatas)
           if normalDatas.count <= 0 {
@@ -1380,7 +1369,7 @@ extension NEBaseConversationController: ConversationViewModelDelegate {
       return
     }
 
-    if viewModel.syncFinished {
+    if viewModel.syncFinished && viewModel.paginationFinished {
       tableView.mj_footer = nil
     } else if tableView.mj_footer == nil {
       tableView.mj_footer = MJRefreshBackNormalFooter(
@@ -1390,16 +1379,9 @@ extension NEBaseConversationController: ConversationViewModelDelegate {
     }
   }
 
-  /// 由于数据变更可能导致底部有更多数据，此方法重新使列表加载更多能力开启
+  /// 数据刷新后按当前分组的分页状态同步底部加载能力。
   open func loadMoreStateChange(_ finish: Bool) {
-    if finish {
-      tableView.mj_footer = nil
-    } else {
-      tableView.mj_footer = MJRefreshBackNormalFooter(
-        refreshingTarget: self,
-        refreshingAction: #selector(loadMoreData)
-      )
-    }
+    updateConversationListFooter()
   }
 }
 

@@ -27,6 +27,6 @@ Pod::Spec.new do |spec|
   spec.resource = 'NEAISearchKit/Assets/**/*'
 
   spec.dependency NEBaseUIKit.name
-  spec.dependency NEChatKit.name
+  spec.dependency NEChatKit.name, YXConfig.imuikit_version
 
 end
