@@ -35,6 +35,8 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
 
   /// 缓存
   private var cacheDic = [String: NETeamMemberInfoModel]()
+  /// 保护 cacheDic：群/通讯录回调在 SDK 回调线程写，UI 线程同步读。
+  private let cacheLock = NSRecursiveLock()
 
   /// 清理缓存定时器
   var timer: Timer?
@@ -87,7 +89,9 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
   open func didTapHeader(_ noti: Notification) {
     if let user = noti.object as? NEUserWithFriend,
        let accid = user.user?.accountId {
+      cacheLock.lock()
       cacheDic[accid]?.nimUser = user
+      cacheLock.unlock()
       updateFinish()
     }
   }
@@ -96,14 +100,16 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
   /// - Parameter teamId: 群id
   /// - Parameter members: 群成员数据对象列表
   open func setCacheMembers(_ teamId: String, _ members: [NETeamMemberInfoModel]) {
+    cacheLock.lock()
     cacheDic.removeAll()
     currentTeamId = teamId
-    endTimer()
     for model in members {
       if let accountId = model.teamMember?.accountId {
         cacheDic[accountId] = model
       }
     }
+    cacheLock.unlock()
+    endTimer()
   }
 
   /// 获取缓存
@@ -111,7 +117,9 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
   /// - returns 群成员缓存数据(可能为空)
   open func getTeamMemberCache(_ teamId: String) -> [NETeamMemberInfoModel]? {
     if currentTeamId == teamId {
+      cacheLock.lock()
       var allCacheMembers = Array(cacheDic.values)
+      cacheLock.unlock()
       allCacheMembers.sort { model1, model2 in
         if let time1 = model1.teamMember?.joinTime, let time2 = model2.teamMember?.joinTime {
           return time2 > time1
@@ -127,18 +135,19 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
 
   /// 判断是否是当前群成员
   open func isCurrentMember(_ accountId: String) -> Bool {
-    if cacheDic[accountId] != nil {
-      return true
-    } else {
-      return false
-    }
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
+    return cacheDic[accountId] != nil
   }
 
   /// 好友信息更新
   /// - Parameter friendInfo: 好友信息
   open func onFriendInfoChanged(_ friendInfo: V2NIMFriend) {
-    if let account = friendInfo.accountId, let model = cacheDic[account] {
-      model.nimUser = NEUserWithFriend(friend: friendInfo)
+    cacheLock.lock()
+    let model = friendInfo.accountId.flatMap { cacheDic[$0] }
+    model?.nimUser = NEUserWithFriend(friend: friendInfo)
+    cacheLock.unlock()
+    if model != nil {
       updateFinish()
     }
   }
@@ -148,12 +157,14 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
   open func onUserProfileChanged(_ users: [V2NIMUser]) {
     NEALog.infoLog(className(), desc: #function + " onUserProfileChanged count : \(users.count)")
     var needUpdate = false
+    cacheLock.lock()
     for user in users {
       if let accout = user.accountId, let model = cacheDic[accout] {
         model.nimUser = NEUserWithFriend(user: user)
         needUpdate = true
       }
     }
+    cacheLock.unlock()
     if needUpdate == true {
       updateFinish()
     }
@@ -163,9 +174,10 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
   /// - parameter accountId: 账号id
   /// - parameter deletionType: 删除类型
   open func onFriendDeleted(_ accountId: String, deletionType: V2NIMFriendDeletionType) {
-    if let model = cacheDic[accountId] {
-      model.nimUser?.friend = nil
-    }
+    cacheLock.lock()
+    let model = cacheDic[accountId]
+    model?.nimUser?.friend = nil
+    cacheLock.unlock()
   }
 
   /// 登录状态改变
@@ -224,9 +236,11 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
       if currentTeamId != member.teamId {
         continue
       }
+      cacheLock.lock()
       if let model = cacheDic[member.accountId] {
         model.teamMember = member
       }
+      cacheLock.unlock()
     }
     updateFinish()
   }
@@ -238,7 +252,9 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
       if currentTeamId != member.teamId {
         continue
       }
+      cacheLock.lock()
       cacheDic.removeValue(forKey: member.accountId)
+      cacheLock.unlock()
       updateFinish()
     }
   }
@@ -254,7 +270,9 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
       NEALog.infoLog(className(), desc: "team cache did add member \(member.teamNick ?? ""))")
       let model = NETeamMemberInfoModel()
       model.teamMember = member
+      cacheLock.lock()
       cacheDic[member.accountId] = model
+      cacheLock.unlock()
       allMembmers.append(member)
     }
     if !allMembmers.isEmpty {
@@ -262,7 +280,9 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
       contactRepo.getUserWithFriend(accountIds: accids) { [weak self] users, error in
         users?.forEach { user in
           if let accountId = user.user?.accountId {
+            self?.cacheLock.lock()
             self?.cacheDic[accountId]?.nimUser = user
+            self?.cacheLock.unlock()
           }
         }
         self?.updateFinish()
@@ -272,8 +292,10 @@ open class NETeamMemberCache: NSObject, NETeamListener, NEIMKitClientListener, N
 
   /// 清除缓存
   open func clearCache() {
+    cacheLock.lock()
     currentTeamId = ""
     cacheDic.removeAll()
+    cacheLock.unlock()
     endTimer()
   }
 

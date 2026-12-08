@@ -10,7 +10,9 @@ import UIKit
 open class NEAISearchManager: NSObject, XKitService, IMKitPluginService {
   public static let shared = NEAISearchManager()
   public var serviceName: String = NEAISearchPlugin
-  public var versionName: String = "1.0.0"
+  /// 模块注册事件使用组件版本，避免与组件初始化埋点（buryDataPoints）的版本口径不一致。
+  public var versionName: String = ChatKitClient.componentVersion(for: Bundle(for: NEAISearchManager.self),
+                                                                 fallback: imkitVersion)
   public var appKey: String = IMKitClient.instance.appKey()
 
   override private init() {

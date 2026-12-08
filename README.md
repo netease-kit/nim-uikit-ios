@@ -60,10 +60,57 @@ IM UIKit 采用 （Model–View–ViewModel）MVVM 架构模型，实现 UI 展�
 
 - UIKit UI 层的 `NEContactUIKit`、`NEChatUIKit`、`NEConversationUIKit` 和 `NETeamUIKit`，对应上述工作原理图中的 UIViewController/View。
 - UIKit UI 层的 `NEChatKit`，对应上述工作原理图中的 Repository。
-- NECoreKit 层对应上述工作原理图中的 Provider。
+- `NEBaseUIKit` 提供公共 UI，`NEAdaptiveUIKit` 提供自适应呈现容器；原独立 core/common 能力已合并到 `NEChatKit`。
+
+## CocoaPods 集成
+
+当前版本为 **Swift UIKit 10.9.79**，配套 **NEChatKit 10.9.79 / NIMSDK_LITE 10.11.5**，最低支持 **iOS 15.0**。以下为将在线二进制组件集成到已有 App 的 Podfile 示例：
+
+```ruby
+platform :ios, '15.0'
+source 'https://cdn.cocoapods.org/'
+# 云信 Spec 源（UI 组件发布于此），GitHub 与 Gitee 镜像选择一个即可
+source 'https://github.com/netease-im/Specs.git'
+# source 'https://gitee.com/netease-im/Specs.git'
+
+target 'YourApp' do
+  use_frameworks!
+
+  pod 'NEChatKit', '10.9.79'
+  pod 'NEChatUIKit', '10.9.79'
+  pod 'NEContactUIKit', '10.9.79'
+  pod 'NEConversationUIKit', '10.9.79' # 使用云端会话列表
+  # pod 'NELocalConversationUIKit', '10.9.79' # 使用本地列表时替换上一项
+  pod 'NETeamUIKit', '10.9.79'
+  # pod 'NEAISearchKit', '10.9.79' # 按需启用 AI 划词搜索
+  # pod 'NEAdaptiveUIKit', '10.9.79' # 宿主直接装配自适应外壳时显式声明
+
+  # 可选：音视频通话。Special 规格沿用本项目的 IM SDK 依赖版本。
+  # pod 'NERtcCallKit/NOS_Special', '4.8.8'
+  # pod 'NERtcCallUIKit/NOS_Special', '4.8.8'
+  # pod 'ZLPhotoBrowser', '4.7.4' # 使用 Demo 图片选择扩展时引入
+end
+```
+
+将 `YourApp` 替换为已有 App target 名，执行 `pod install --repo-update`，然后打开 `.xcworkspace`。本次版本已发布到云信 Spec 仓库（GitHub / Gitee 镜像），安装前请先添加对应 source 并执行 `pod repo update`；若项目已有旧版锁定记录，可定向执行 `pod update NEChatKit NEChatUIKit NEContactUIKit NEConversationUIKit NETeamUIKit --repo-update`，并包含项目中其他需要升级的 UIKit 组件。
+
+各 UI 组件会自动引入所需的基础库。国内默认使用 NOS；海外 FCS 集成应统一选择 UIKit 的 `/FCS`、`NEChatKit/FCS`，呼叫组件使用 `/FCS_Special`。`NIMSDK_LITE 10.11.5` 的存储规格为 `/NOS`、`/FCS`，没有 `/NOS_Special` 或 `/FCS_Special`。不要在同一工程中混用 NOS 与 FCS。
+
+`NEAdaptiveUIKit` 随聊天组件安装；双栏和侧栏还需宿主接线，请参考[集成文档](https://doc.yunxin.163.com/messaging-uikit/guide/DU4NzAzNzQ?platform=iOS)。`NEMapKit` 未随本次 10.9.79 发布，Demo 默认不集成地图。圈组 QChat 使用独立版本，不跟随上述 IM UIKit 版本号。
+
+## 运行源码 Demo
+
+本仓库根目录的 `Podfile` 默认使用本地 UI 源码，`NEChatKit` 保持远端二进制依赖。运行：
+
+```sh
+pod install
+open IMUIKitExample.xcworkspace
+```
+
+按 `IMUIKitExample/Main/AppKey.swift` 的占位说明填写自己的 AppKey、账号和 Token。若只在已有 App 中集成，请使用上面的在线 Podfile 示例；若切换本仓库 Demo 到在线组件，请同时注释同名 UI 组件的 `:path` 依赖，避免重复声明。
 
 ## 相关文档
 
 - IM UIKit 的功能清单，请参考 [IM UIKit 功能概览](https://doc.yunxin.163.com/messaging-uikit/concept/zMzMDQ2MTg)。
-- IM UIKit 的集成流程，请参考 [集成开发文档](https://doc.yunxin.163.com/messaging-uikit/guide/DU4NzAzNzQ?platform=android)。
+- IM UIKit 的集成流程，请参考 [集成开发文档](https://doc.yunxin.163.com/messaging-uikit/guide/DU4NzAzNzQ?platform=iOS)。
 - IM UIKit 已支持音视频通话，具体实现流程请参考 [实现音视频通话功能](https://doc.yunxin.163.com/messaging-uikit/guide/zIzMTgxNDk?platform=iOS)。

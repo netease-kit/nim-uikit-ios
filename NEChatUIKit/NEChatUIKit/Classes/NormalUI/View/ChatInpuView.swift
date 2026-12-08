@@ -178,7 +178,7 @@ open class ChatInputView: NEBaseChatInputView {
 
   func getTextviewRightConstraint() -> CGFloat {
     let expandButtonWidth = IMKitConfigCenter.shared.enableRichTextMessage ? 40 : 0
-    let aiChatButtonWidth = shouldShowAIChatButton && IMKitConfigCenter.shared.enableAIChatHelper ? 40 : 0
+    let aiChatButtonWidth = shouldShowAIChatButton && aiChatButton != nil ? 40 : 0
     let totalWidth = expandButtonWidth + aiChatButtonWidth
 
     if totalWidth > 0 {

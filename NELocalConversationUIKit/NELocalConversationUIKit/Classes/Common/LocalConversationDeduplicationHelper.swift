@@ -15,6 +15,10 @@ public class LocalConversationDeduplicationHelper: NSObject, NEIMKitClientListen
   // 撤回消息记录
   public var revokeMessageIds = Set<String>()
 
+  /// 保护去重集合：登录状态回调在 NIMSDK 回调线程执行 `clearCache`，
+  /// 去重判断在消息处理线程执行，并发读写 `Set` 会导致数据竞争。
+  private let lock = NSRecursiveLock()
+
   override private init() {
     super.init()
     IMKitClient.instance.addLoginListener(self)
@@ -35,11 +39,15 @@ public class LocalConversationDeduplicationHelper: NSObject, NEIMKitClientListen
   }
 
   open func clearCache() {
+    lock.lock()
+    defer { lock.unlock() }
     revokeMessageIds.removeAll()
   }
 
   // 是否已经保存过此撤回消息，防止重复保存本地撤回记录
   open func isRevokeMessageSaved(messageId: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     if revokeMessageIds.contains(messageId) {
       return true
     }

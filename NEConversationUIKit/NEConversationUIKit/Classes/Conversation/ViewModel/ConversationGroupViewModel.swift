@@ -921,6 +921,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationGroupCreated(_ group: V2NIMConversationGroup) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationGroupCreated(group)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -928,6 +934,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationGroupDeleted(_ groupId: String) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationGroupDeleted(groupId)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -935,6 +947,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationGroupChanged(_ group: V2NIMConversationGroup) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationGroupChanged(group)
+      }
+      return
+    }
     guard isEnabled, let groupId = group.groupId else {
       return
     }
@@ -953,6 +971,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationsAddedToGroup(_ groupId: String, conversations: [V2NIMConversation]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationsAddedToGroup(groupId, conversations: conversations)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -963,6 +987,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationsRemovedFromGroup(_ groupId: String, conversationIds: [String]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationsRemovedFromGroup(groupId, conversationIds: conversationIds)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -973,6 +1003,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationChanged(_ conversations: [V2NIMConversation]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationChanged(conversations)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -1091,6 +1127,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationDeleted(_ conversationIds: [String]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationDeleted(conversationIds)
+      }
+      return
+    }
     guard isEnabled else {
       return
     }
@@ -1130,6 +1172,12 @@ open class ConversationGroupViewModel: NSObject, NEConversationGroupListener, NE
   }
 
   public func onConversationSyncFinished() {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationSyncFinished()
+      }
+      return
+    }
     guard isEnabled else {
       return
     }

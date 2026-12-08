@@ -101,13 +101,14 @@ open class NEBaseChatInputView: UIView, ChatRecordViewDelegate,
   }()
 
   // 助聊按钮
-  public var aiChatButton: ExpandButton? = {
-    let button = IMKitConfigCenter.shared.enableAIChatHelper ? ExpandButton() : nil
-    button?.translatesAutoresizingMaskIntoConstraints = false
-    button?.backgroundColor = .clear
-    button?.accessibilityIdentifier = "id.aiChatButton"
-    return button
-  }()
+  // public var aiChatButton: ExpandButton? = {
+  //   let button = IMKitConfigCenter.shared.enableAIChatHelper ? ExpandButton() : nil
+  //   button?.translatesAutoresizingMaskIntoConstraints = false
+  //   button?.backgroundColor = .clear
+  //   button?.accessibilityIdentifier = "id.aiChatButton"
+  //   return button
+  // }()
+  public var aiChatButton: ExpandButton? = nil
 
   public lazy var stackView: UIStackView = {
     let view = UIStackView()

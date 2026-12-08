@@ -32,6 +32,9 @@ open class ConversationViewModel: NSObject, NEConversationListener, NETeamListen
   /// 会话列表分页大小
   public var page = 50
 
+  /// SDK 分页结果是否已全部拉取，与会话同步状态独立。
+  public private(set) var paginationFinished = false
+
   /// 会话列表
   public var conversationListData = [NEConversationListModel]()
 
@@ -187,6 +190,8 @@ open class ConversationViewModel: NSObject, NEConversationListener, NETeamListen
           // 更新索引
           self.offset = set
         }
+
+        self.paginationFinished = finished ?? false
 
         let pageConversations = conversations ?? []
         self.applyConversationSnapshot(pageConversations, requestVersion: requestVersion)
@@ -643,6 +648,7 @@ open class ConversationViewModel: NSObject, NEConversationListener, NETeamListen
         self.syncFinished = false
         self.callBack = nil
         self.offset = 0
+        self.paginationFinished = false
         self.p2pAccountIds.removeAll()
         self.onlineStatusDic.removeAll()
         self.conversationStateVersion = 0
@@ -686,6 +692,7 @@ open class ConversationViewModel: NSObject, NEConversationListener, NETeamListen
 
       DispatchQueue.main.async {
         if error == nil {
+          self.paginationFinished = finished ?? false
           if let set = offset {
             // 更新索引
             self.offset = set

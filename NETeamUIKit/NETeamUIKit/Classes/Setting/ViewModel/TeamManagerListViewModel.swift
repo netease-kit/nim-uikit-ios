@@ -40,6 +40,16 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
     ContactRepo.shared.removeContactListener(self)
   }
 
+  /// ContactRepo 的 completion 在 SDK 回调线程返回；这里统一把结果投递到主线程，
+  /// 避免上游 `managers` 等状态被跨线程写入。
+  private func runOnMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
   /// 点击消息发送者头像
   /// 拉取最新用户信息后刷新消息发送者信息
   /// - Parameter noti: 通知对象
@@ -135,6 +145,12 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
   ///  群成员离开
   ///  - Parameter teamMembers: 群成员
   open func onTeamMemberLeft(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberLeft(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
@@ -142,16 +158,34 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
   /// - Parameter operatorAccountId: 操作者id
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberKicked(_ operatorAccountId: String, teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberKicked(operatorAccountId, teamMembers: teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群成员加入
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberJoined(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberJoined(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   open func onTeamMemberInfoUpdated(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberInfoUpdated(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
@@ -160,6 +194,12 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
   /// 群信息更新
   /// - Parameter team: 群对象
   public func onTeamMemberChanged(_ members: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberChanged(members)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in members {
       if let currentTid = teamId, currentTid == member.teamId {
@@ -281,7 +321,7 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
                               _ completion: @escaping (NSError?, NETeamInfoModel?) -> Void) {
     NEALog.infoLog(ModuleName + " " + className(), desc: #function + ", remainUserIds.count:\(remainUserIds.count)")
     guard let members = remainUserIds.first else {
-      completion(nil, model)
+      runOnMain { completion(nil, model) }
       return
     }
 
@@ -291,7 +331,7 @@ open class TeamManagerListViewModel: NSObject, NETeamListener {
 
     ContactRepo.shared.getUserWithFriend(accountIds: accids) { infos, v2Error in
       if let err = v2Error {
-        completion(err as NSError, model)
+        DispatchQueue.main.async { completion(err as NSError, model) }
       } else {
         if let users = infos {
           for index in 0 ..< members.count {
@@ -352,6 +392,12 @@ extension TeamManagerListViewModel: NEContactListener {
   /// - Parameter changeType: 操作类型
   /// - Parameter contacts: 好友列表
   open func onContactChange(_ changeType: NEContactChangeType, _ contacts: [NEUserWithFriend]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onContactChange(changeType, contacts)
+      }
+      return
+    }
     for contact in contacts {
       for memberInfo in managers {
         if memberInfo.teamMember?.accountId == contact.user?.accountId {

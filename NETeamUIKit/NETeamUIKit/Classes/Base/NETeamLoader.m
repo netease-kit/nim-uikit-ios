@@ -24,7 +24,6 @@ static id gShareInstance = nil;
 }
 
 + (void)load {
-  NSLog(@"NETeamUIKit load");
   [NETeamLoaderService.shared setupInit];
 }
 
