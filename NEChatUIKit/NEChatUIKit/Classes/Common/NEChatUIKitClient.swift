@@ -55,13 +55,13 @@ open class NEChatUIKitClient: NSObject {
       moreAction.append(translate)
     }
 
-    if IMKitConfigCenter.shared.enableAIChatHelper == true {
-      let aiChat = NEMoreItemModel()
-      aiChat.image = UIImage.ne_imageNamed(name: "fun_chat_aiChat")
-      aiChat.title = chatLocalizable("ai_chat_title")
-      aiChat.type = .aiChat
-      moreAction.append(aiChat)
-    }
+    // if IMKitConfigCenter.shared.enableAIChatHelper == true {
+    //   let aiChat = NEMoreItemModel()
+    //   aiChat.image = UIImage.ne_imageNamed(name: "fun_chat_aiChat")
+    //   aiChat.title = chatLocalizable("ai_chat_title")
+    //   aiChat.type = .aiChat
+    //   moreAction.append(aiChat)
+    // }
   }
 
   /// 获取更多面板数据

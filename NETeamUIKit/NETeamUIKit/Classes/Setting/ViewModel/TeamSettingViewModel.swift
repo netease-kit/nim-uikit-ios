@@ -95,6 +95,15 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
     }
   }
 
+  /// NIMSDK 的 Repo completion 可能在回调线程返回；状态写入与 UI 刷新统一收敛到主线程。
+  private func runOnMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
   func getData() {
     NEALog.infoLog(ModuleName + " " + className, desc: #function)
     sectionData.removeAll()
@@ -320,11 +329,13 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
     NEALog.infoLog(className() + " [Performance]", desc: #function + " first page start, timestamp: \(Date().timeIntervalSince1970)")
     getTeamInfoWithSomeMembers(teamId) { error, finished in
       NEALog.infoLog(TeamSettingViewModel.className() + " [Performance]", desc: #function + " first page onSuccess, timestamp: \(Date().timeIntervalSince1970)")
-      weakSelf?.isRequestSettingData = false
-      if error == nil {
-        weakSelf?.getData()
+      weakSelf?.runOnMain {
+        weakSelf?.isRequestSettingData = false
+        if error == nil {
+          weakSelf?.getData()
+        }
+        completion(error)
       }
-      completion(error)
     }
   }
 
@@ -369,13 +380,15 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
               weakSelf?.teamRepo.getTeamMemberList(teamId, .TEAM_TYPE_NORMAL, option) { result, error in
                 if let members = result?.memberList {
                   weakSelf?.getUserInfo(members) { error, models in
-                    if let err = error {
-                      completion(err, result?.finished)
-                    } else {
-                      if let users = models {
-                        weakSelf?.teamInfoModel?.users = users
+                    weakSelf?.runOnMain {
+                      if let err = error {
+                        completion(err, result?.finished)
+                      } else {
+                        if let users = models {
+                          weakSelf?.teamInfoModel?.users = users
+                        }
+                        completion(nil, result?.finished)
                       }
-                      completion(nil, result?.finished)
                     }
                   }
                 }
@@ -405,13 +418,15 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
               weakSelf?.teamRepo.getTeamMemberList(teamId, .TEAM_TYPE_NORMAL, option) { result, error in
                 if let members = result?.memberList {
                   weakSelf?.getUserInfo(members) { error, models in
-                    if let err = error {
-                      completion(err, result?.finished)
-                    } else {
-                      if let users = models {
-                        weakSelf?.teamInfoModel?.users = users
+                    weakSelf?.runOnMain {
+                      if let err = error {
+                        completion(err, result?.finished)
+                      } else {
+                        if let users = models {
+                          weakSelf?.teamInfoModel?.users = users
+                        }
+                        completion(nil, result?.finished)
                       }
-                      completion(nil, result?.finished)
                     }
                   }
                 }
@@ -591,6 +606,12 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
   /// 群信息更改回调
   /// - Parameter team: 群信息类
   open func onTeamInfoUpdated(_ team: V2NIMTeam) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamInfoUpdated(team)
+      }
+      return
+    }
     if let tid = teamInfoModel?.team?.teamId, tid == team.teamId {
       teamInfoModel?.team = team
       getData()
@@ -601,6 +622,12 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
   /// 群成员离开回调
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberLeft(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberLeft(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
@@ -608,17 +635,35 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
   /// - Parameter operatorAccountId: 操作者id
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberKicked(_ operatorAccountId: String, teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberKicked(operatorAccountId, teamMembers: teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群成员加入回调
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberJoined(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberJoined(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群信息同步完成回调
   open func onTeamSyncFinished() {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamSyncFinished()
+      }
+      return
+    }
     NEALog.infoLog(className(), desc: #function + " team setting viewmo model onTeamSyncFinished ")
     if let tid = teamInfoModel?.team?.teamId {
       weak var weakSelf = self
@@ -636,6 +681,12 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
   /// 群成员更新回调
   /// - Parameter teamMembers: 群成员列表
   open func onTeamMemberInfoUpdated(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberInfoUpdated(teamMembers)
+      }
+      return
+    }
     weak var weakSelf = self
     for member in teamMembers {
       if let currentTid = teamInfoModel?.team?.teamId, currentTid == member.teamId, member.accountId == IMKitClient.instance.account() {
@@ -655,6 +706,12 @@ open class TeamSettingViewModel: NSObject, NETeamListener {
   /// 群成员变更统一处理
   /// - Parameter teamMembers: 群成员
   public func onTeamMemberChanged(_ members: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberChanged(members)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in members {
       if let currentTid = teamInfoModel?.team?.teamId, currentTid == member.teamId {
@@ -698,6 +755,12 @@ extension TeamSettingViewModel: NEConversationListener {
   /// 会话变更
   /// - Parameter conversations: 会话
   open func onConversationChanged(_ conversations: [V2NIMConversation]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onConversationChanged(conversations)
+      }
+      return
+    }
     if let currentConversation = conversation {
       for changeConversation in conversations {
         if currentConversation.conversationId == changeConversation.conversationId {
@@ -720,6 +783,12 @@ extension TeamSettingViewModel: NELocalConversationListener {
   /// 会话变更
   /// - Parameter conversations: 会话
   public func onLocalConversationChanged(_ conversations: [V2NIMLocalConversation]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onLocalConversationChanged(conversations)
+      }
+      return
+    }
     if let currentConversation = conversation {
       for changeConversation in conversations {
         if currentConversation.conversationId == changeConversation.conversationId {

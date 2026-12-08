@@ -21,6 +21,10 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   // 撤回消息记录
   public var revokeMessageIds = Set<String>()
 
+  /// 保护去重集合：登录状态回调在 NIMSDK 回调线程执行 `clearCache`，
+  /// 去重判断与移除在消息处理线程执行，并发读写 `Set` 会导致数据竞争。
+  private let lock = NSRecursiveLock()
+
   override private init() {
     super.init()
     IMKitClient.instance.addLoginListener(self)
@@ -41,6 +45,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   }
 
   open func clearCache() {
+    lock.lock()
+    defer { lock.unlock() }
     blackListMessageIds.removeAll()
     recordAudioMessagePaths.removeAll()
     revokeMessageIds.removeAll()
@@ -49,6 +55,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   // 是否已经发送过对应消息的提示
   @nonobjc
   open func isMessageSended(messageId: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     if sendingMessageIds.contains(messageId) {
       return true
     }
@@ -67,6 +75,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   // 是否已经发送过黑名单消息的提示
   @nonobjc
   open func isBlackTipSended(messageId: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     if blackListMessageIds.contains(messageId) {
       return true
     }
@@ -89,6 +99,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
       return
     }
 
+    lock.lock()
+    defer { lock.unlock() }
     if blackListMessageIds.contains(messageId) {
       blackListMessageIds.remove(messageId)
     }
@@ -102,6 +114,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   // 是否已经发过对应路径的音频消息，防止重复发送
   @nonobjc
   open func isRecordAudioSended(path: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     if recordAudioMessagePaths.contains(path) {
       return true
     }
@@ -119,6 +133,8 @@ public class ChatDeduplicationHelper: NSObject, NEIMKitClientListener {
   // 是否已经保存过此撤回消息，防止重复保存本地撤回记录
   @nonobjc
   open func isRevokeMessageSaved(messageId: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     if revokeMessageIds.contains(messageId) {
       return true
     }

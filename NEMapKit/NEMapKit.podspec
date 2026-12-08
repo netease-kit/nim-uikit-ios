@@ -34,6 +34,6 @@ Pod::Spec.new do |s|
   s.dependency 'AMapSearch'
   s.dependency 'AMapLocation'
   s.dependency NEChatUIKit.name
-  s.dependency NEChatKit.name
+  s.dependency NEChatKit.name, YXConfig.imuikit_version
 
 end

@@ -113,20 +113,22 @@ open class TeamManagerViewModel: NSObject, NETeamListener {
             completion(err)
           } else {
             weakSelf?.isRequestData = false
-            let model = NETeamInfoModel()
-            model.team = team
-            weakSelf?.teamInfoModel = model
-            weakSelf?.managerUsers.removeAll()
-            if let managers = members {
-              for member in managers {
-                if member.memberRole != .TEAM_MEMBER_ROLE_OWNER {
-                  weakSelf?.managerUsers.append(member)
+            weakSelf?.runOnMain {
+              let model = NETeamInfoModel()
+              model.team = team
+              weakSelf?.teamInfoModel = model
+              weakSelf?.managerUsers.removeAll()
+              if let managers = members {
+                for member in managers {
+                  if member.memberRole != .TEAM_MEMBER_ROLE_OWNER {
+                    weakSelf?.managerUsers.append(member)
+                  }
                 }
               }
+              weakSelf?.sectionData.removeAll()
+              weakSelf?.getSectionData()
+              completion(nil)
             }
-            weakSelf?.sectionData.removeAll()
-            weakSelf?.getSectionData()
-            completion(nil)
           }
         }
       }
@@ -392,7 +394,22 @@ open class TeamManagerViewModel: NSObject, NETeamListener {
 
   /// 群成员离开
   /// - Parameter teamMembers: 群成员
+  /// NIMSDK 的 Repo completion 可能在回调线程返回；状态写入与 UI 刷新统一收敛到主线程。
+  private func runOnMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
   open func onTeamMemberLeft(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberLeft(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
@@ -400,11 +417,23 @@ open class TeamManagerViewModel: NSObject, NETeamListener {
   /// - Parameter operatorAccountId: 操作者
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberKicked(_ operatorAccountId: String, teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberKicked(operatorAccountId, teamMembers: teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群信息更新
   open func onTeamInfoUpdated(_ team: V2NIMTeam) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamInfoUpdated(team)
+      }
+      return
+    }
     updateTeamInfo(team.teamId)
   }
 
@@ -451,6 +480,12 @@ open class TeamManagerViewModel: NSObject, NETeamListener {
   }
 
   open func onTeamMemberInfoUpdated(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberInfoUpdated(teamMembers)
+      }
+      return
+    }
     print("team manage onTeamMemberInfoUpdated")
     onTeamMemberChanged(teamMembers)
   }
@@ -458,6 +493,12 @@ open class TeamManagerViewModel: NSObject, NETeamListener {
   /// 处理群成员变更
   /// - Parameter members: 群成员
   public func onTeamMemberChanged(_ members: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberChanged(members)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in members {
       if let currentTid = teamInfoModel?.team?.teamId, currentTid == member.teamId {

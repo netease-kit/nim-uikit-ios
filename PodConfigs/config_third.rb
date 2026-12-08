@@ -24,7 +24,7 @@ module NIMSDK
   end
 
   def self.version10
-    "10.10.0"
+    YXConfig.nimsdk_version
   end
 
   def self.FCS

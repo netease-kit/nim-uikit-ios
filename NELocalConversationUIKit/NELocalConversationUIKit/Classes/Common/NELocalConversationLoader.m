@@ -24,7 +24,6 @@ static id gShareInstance = nil;
 }
 
 + (void)load {
-  NSLog(@"NELocalConversationLoader load");
   [NELocalConversationLoaderService.shared setupInit];
 }
 
