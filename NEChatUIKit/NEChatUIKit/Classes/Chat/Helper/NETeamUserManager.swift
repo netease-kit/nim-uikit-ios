@@ -42,11 +42,14 @@ public class NETeamUserManager: NSObject {
 
   // 非好友的用户信息
   private var userInfoCache = [String: NEUserWithFriend]()
-  private let userInfoCacheLock = NSLock()
+  /// 统一保护 teamMemberCache / teamMemberOrder / userInfoCache：
+  /// NIMSDK 在回调线程写缓存，UI 与消息解析在多线程同步读，不加锁会出现
+  /// 「枚举期间集合被修改」与并发写损坏。使用递归锁允许嵌套读写。
+  private let cacheLock = NSRecursiveLock()
 
-  private func withUserInfoCacheLock<T>(_ operation: () -> T) -> T {
-    userInfoCacheLock.lock()
-    defer { userInfoCacheLock.unlock() }
+  private func withCacheLock<T>(_ operation: () -> T) -> T {
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
     return operation()
   }
 
@@ -59,7 +62,7 @@ public class NETeamUserManager: NSObject {
       return false
     }
 
-    let didStore = withUserInfoCacheLock {
+    let didStore = withCacheLock {
       if let cachedUser = userInfoCache[accid]?.user,
          user.updateTime < cachedUser.updateTime {
         return false
@@ -210,10 +213,12 @@ public class NETeamUserManager: NSObject {
 
     let accid = teamMember.accountId
     NEALog.infoLog(ModuleName + " " + className(), desc: #function + ", accountId:\(accid)")
-    if teamMemberCache[accid] == nil {
-      teamMemberOrder.append(accid)
+    withCacheLock {
+      if teamMemberCache[accid] == nil {
+        teamMemberOrder.append(accid)
+      }
+      teamMemberCache[accid] = teamMember
     }
-    teamMemberCache[accid] = teamMember
 
     if notify {
       multiDelegate |> { delegate in
@@ -227,7 +232,7 @@ public class NETeamUserManager: NSObject {
   open func updateUserInfo(user: V2NIMUser?) {
     guard let accid = user?.accountId else { return }
     let cachedUserInfo = getUserInfo(accid)
-    guard cachedUserInfo != nil || teamMemberCache[accid] != nil,
+    guard cachedUserInfo != nil || withCacheLock({ teamMemberCache[accid] != nil }),
           let user = user else { return }
 
     let userWithFriend = NEUserWithFriend(user: user,
@@ -249,12 +254,12 @@ public class NETeamUserManager: NSObject {
 
   /// 获取缓存的群成员信息
   open func getTeamMemberInfo(_ accountId: String) -> V2NIMTeamMember? {
-    teamMemberCache[accountId]
+    withCacheLock { teamMemberCache[accountId] }
   }
 
   /// 判断是否是当前群成员
   open func isCurrentMember(_ accountId: String) -> Bool {
-    teamMemberCache[accountId] != nil
+    withCacheLock { teamMemberCache[accountId] != nil }
   }
 
   /// 判断是否是当前群主
@@ -275,7 +280,7 @@ public class NETeamUserManager: NSObject {
     if haveLoadAllMembers {
       // 一次性取好友缓存快照，避免循环中每个成员各自加锁（N 次 sync → 1 次 sync）
       let friendCache = NEFriendUserCache.shared.friendCache ?? [:]
-      let userInfoCache = withUserInfoCacheLock { self.userInfoCache }
+      let userInfoCache = withCacheLock { self.userInfoCache }
       var teamMemberInfoModels = [NETeamMemberInfoModel]()
       for member in orderedTeamMembers() {
         let accid = member.accountId
@@ -294,14 +299,16 @@ public class NETeamUserManager: NSObject {
 
   /// 获取缓存的非好友用户信息
   open func getUserInfo(_ accountId: String) -> NEUserWithFriend? {
-    withUserInfoCacheLock { userInfoCache[accountId] }
+    withCacheLock { userInfoCache[accountId] }
   }
 
   /// 删除群成员信息缓存
   open func removeTeamMemberInfo(_ accountId: String) {
-    if let _ = teamMemberCache[accountId] {
-      teamMemberCache.removeValue(forKey: accountId)
-      teamMemberOrder.removeAll { $0 == accountId }
+    withCacheLock {
+      if teamMemberCache[accountId] != nil {
+        teamMemberCache.removeValue(forKey: accountId)
+        teamMemberOrder.removeAll { $0 == accountId }
+      }
     }
   }
 
@@ -310,11 +317,11 @@ public class NETeamUserManager: NSObject {
     refreshGeneration = UUID()
     tid = nil
     currentTeam = nil
-    withUserInfoCacheLock {
+    withCacheLock {
       userInfoCache.removeAll()
+      teamMemberCache.removeAll()
+      teamMemberOrder.removeAll()
     }
-    teamMemberCache.removeAll()
-    teamMemberOrder.removeAll()
     haveLoadAllMembers = false
   }
 
@@ -336,7 +343,7 @@ public class NETeamUserManager: NSObject {
     }
 
     // 群成员缓存
-    if let teamMember = teamMemberCache[accountId] {
+    if let teamMember = withCacheLock({ teamMemberCache[accountId] }) {
       if teamMember.accountId == accountId {
         if let teamNick = teamMember.teamNick, !teamNick.isEmpty {
           fullName = teamNick
@@ -376,7 +383,7 @@ public class NETeamUserManager: NSObject {
         loadUserIds.insert(userId)
       }
 
-      if teamMemberCache[userId] == nil, !NEAIUserManager.shared.isAIUser(userId) {
+      if withCacheLock({ teamMemberCache[userId] == nil }), !NEAIUserManager.shared.isAIUser(userId) {
         loadMemberIds.insert(userId)
       }
     }
@@ -466,15 +473,20 @@ public class NETeamUserManager: NSObject {
           let isCurrentTeam = manager.tid == teamId
           if isCurrentTeam {
             var seenAccountIds = Set<String>()
-            manager.teamMemberOrder = teamMembers.compactMap { member in
+            let order = teamMembers.compactMap { member -> String? in
               seenAccountIds.insert(member.accountId).inserted ? member.accountId : nil
+            }
+            manager.withCacheLock {
+              manager.teamMemberOrder = order
             }
           }
           var notFriendMembers = [String]()
           var readyAccountIds = Set<String>()
           for member in teamMembers {
             if isCurrentTeam {
-              manager.teamMemberCache[member.accountId] = member
+              manager.withCacheLock {
+                manager.teamMemberCache[member.accountId] = member
+              }
             }
             let hasCachedProfile = NEFriendUserCache.shared.isFriend(member.accountId)
               || manager.getUserInfo(member.accountId) != nil
@@ -668,7 +680,7 @@ public class NETeamUserManager: NSObject {
   private func progressModels(for teamMembers: [V2NIMTeamMember],
                               readyAccountIds: Set<String>) -> [NETeamMemberInfoModel] {
     let friendCache = NEFriendUserCache.shared.friendCache ?? [:]
-    let userInfoCache = withUserInfoCacheLock { self.userInfoCache }
+    let userInfoCache = withCacheLock { self.userInfoCache }
     var includedAccountIds = Set<String>()
     return teamMembers.compactMap { member in
       guard readyAccountIds.contains(member.accountId),
@@ -685,16 +697,18 @@ public class NETeamUserManager: NSObject {
   }
 
   private func orderedTeamMembers() -> [V2NIMTeamMember] {
-    var included = Set<String>()
-    let ordered = teamMemberOrder.compactMap { accountId -> V2NIMTeamMember? in
-      guard let member = teamMemberCache[accountId] else { return nil }
-      included.insert(accountId)
-      return member
+    withCacheLock {
+      var included = Set<String>()
+      let ordered = teamMemberOrder.compactMap { accountId -> V2NIMTeamMember? in
+        guard let member = teamMemberCache[accountId] else { return nil }
+        included.insert(accountId)
+        return member
+      }
+      let remaining = teamMemberCache.values
+        .filter { !included.contains($0.accountId) }
+        .sorted { $0.accountId < $1.accountId }
+      return ordered + remaining
     }
-    let remaining = teamMemberCache.values
-      .filter { !included.contains($0.accountId) }
-      .sorted { $0.accountId < $1.accountId }
-    return ordered + remaining
   }
 
   @objc(updateTeamMemberInfo:)
@@ -760,16 +774,16 @@ extension NETeamUserManager: NEContactListener {
     for contact in contacts {
       if let accid = contact.user?.accountId {
         // 好友被删除，则信息缓存移至 userInfoCache
-        if changeType == .deleteFriend, teamMemberCache[accid] != nil {
+        if changeType == .deleteFriend, withCacheLock({ teamMemberCache[accid] != nil }) {
           contact.friend = nil
           updateUserInfo(userWithFriend: contact)
           continue
         }
 
         if getUserInfo(accid) != nil ||
-          (teamMemberCache[accid] != nil && !NEFriendUserCache.shared.isFriend(accid)) {
+          (withCacheLock({ teamMemberCache[accid] != nil }) && !NEFriendUserCache.shared.isFriend(accid)) {
           updateUserInfo(user: contact.user)
-        } else if teamMemberCache[accid] != nil,
+        } else if withCacheLock({ teamMemberCache[accid] != nil }),
                   NEFriendUserCache.shared.isFriend(accid) {
           multiDelegate |> { delegate in
             delegate.onTeamMemberUpdate?(accid)

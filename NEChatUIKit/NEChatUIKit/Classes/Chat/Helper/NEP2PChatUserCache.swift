@@ -24,6 +24,9 @@ public class NEP2PChatUserCache: NSObject {
   // 非好友列表,聊天页面销毁时同步清空
   public var noUserCache = [String: NEUserWithFriend]()
 
+  /// 保护 noUserCache：资料变更回调在 SDK 回调线程写，UI 与消息解析多线程同步读。
+  private let cacheLock = NSRecursiveLock()
+
   override private init() {
     super.init()
     ContactRepo.shared.addContactListener(self)
@@ -49,7 +52,9 @@ public class NEP2PChatUserCache: NSObject {
   @nonobjc
   open func updateUserInfo(_ user: V2NIMUser?) {
     guard let accid = user?.accountId else { return }
+    cacheLock.lock()
     noUserCache[accid]?.user = user
+    cacheLock.unlock()
 
     multiDelegate |> { delegate in
       delegate.onUserInfoUpdate?(accid)
@@ -60,23 +65,31 @@ public class NEP2PChatUserCache: NSObject {
   @nonobjc
   open func updateUserInfo(_ user: NEUserWithFriend?) {
     guard let accid = user?.user?.accountId else { return }
+    cacheLock.lock()
     noUserCache[accid] = user
+    cacheLock.unlock()
   }
 
   /// 获取缓存的非好友信息
   open func getUserInfo(_ accountId: String) -> NEUserWithFriend? {
-    noUserCache[accountId]
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
+    return noUserCache[accountId]
   }
 
   /// 删除非好友信息缓存
   open func removeUserInfo(_ accountId: String) {
-    if let _ = noUserCache[accountId] {
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
+    if noUserCache[accountId] != nil {
       noUserCache.removeValue(forKey: accountId)
     }
   }
 
   /// 删除所有非好友信息缓存
   open func removeAllUserInfo() {
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
     noUserCache.removeAll()
   }
 
@@ -118,7 +131,10 @@ extension NEP2PChatUserCache: NEContactListener {
     for user in users {
       guard let accid = user.accountId else { break }
 
-      if noUserCache[accid] == nil {
+      cacheLock.lock()
+      let cached = noUserCache[accid]
+      cacheLock.unlock()
+      if cached == nil {
         updateUserInfo(user)
       }
     }

@@ -723,7 +723,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 10.9.78;
+				MARKETING_VERSION = 10.9.79;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netease.yunxin.app.im.uikit;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -771,7 +771,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 10.9.78;
+				MARKETING_VERSION = 10.9.79;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netease.yunxin.app.im.uikit;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

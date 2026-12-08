@@ -4,7 +4,7 @@ module YXConfig
   end
 
   def self.imuikit_version
-    "10.9.78"
+    "10.9.79"
   end
 
   def self.qchatuikit_version

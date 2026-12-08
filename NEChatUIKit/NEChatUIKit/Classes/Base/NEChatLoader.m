@@ -28,7 +28,6 @@ static id gShareInstance = nil;
 }
 
 + (void)load {
-  NSLog(@"NEChatLoader load");
   [NEChatLoaderService.shared setupInit];
 }
 

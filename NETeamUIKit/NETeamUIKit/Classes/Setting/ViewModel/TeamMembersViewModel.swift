@@ -155,6 +155,12 @@ class TeamMembersViewModel: NSObject, NETeamListener, NETeamChatUserCacheListene
   /// 群成员离开
   /// - Parameter teamMembers: 群成员信息
   func onTeamMemberLeft(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberLeft(teamMembers)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in teamMembers {
       if let currentTid = teamId, currentTid == member.teamId {
@@ -203,6 +209,12 @@ class TeamMembersViewModel: NSObject, NETeamListener, NETeamChatUserCacheListene
   /// - Parameter operatorAccountId: 操作者id
   /// - Parameter teamMembers: 群成员信息
   func onTeamMemberKicked(_ operatorAccountId: String, teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberKicked(operatorAccountId, teamMembers: teamMembers)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in teamMembers {
       if let currentTid = teamId, currentTid == member.teamId {
@@ -394,6 +406,12 @@ class TeamMembersViewModel: NSObject, NETeamListener, NETeamChatUserCacheListene
   /// 用户状态变更
   /// - Parameter data: 用户状态列表
   func onUserStatusChanged(_ data: [V2NIMUserStatus]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onUserStatusChanged(data)
+      }
+      return
+    }
     NEALog.infoLog(className(), desc: #function + " event count : \(data.count)")
     for d in data {
       onLineEventDic[d.accountId] = NESubscribeManager.isOnline(d)
@@ -402,6 +420,12 @@ class TeamMembersViewModel: NSObject, NETeamListener, NETeamChatUserCacheListene
   }
 
   func onAIUserChanged(aiUsers: [V2NIMAIUser]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onAIUserChanged(aiUsers: aiUsers)
+      }
+      return
+    }
     let usersById: [String: NEUserWithFriend] = Dictionary(uniqueKeysWithValues: aiUsers.compactMap { user in
       guard let accountId = user.accountId else { return nil }
       return (accountId, NEUserWithFriend(user: user))
@@ -420,6 +444,12 @@ class TeamMembersViewModel: NSObject, NETeamListener, NETeamChatUserCacheListene
   }
 
   open func onTeamMemberUpdate(_ accountId: String) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberUpdate(accountId)
+      }
+      return
+    }
     NEALog.infoLog(className(), desc: #function + " memberCacheDidChange")
     guard let tid = teamId else {
       return

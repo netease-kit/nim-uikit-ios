@@ -37,6 +37,15 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
   /// 管理员account id 存放
   var managerSet = Set<String>()
 
+  /// NIMSDK 的 Repo completion 可能在回调线程返回；状态写入与 UI 刷新统一收敛到主线程。
+  private func runOnMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
   override init() {
     super.init()
     teamRepo.addTeamListener(self)
@@ -106,15 +115,17 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
               return false
             }
           }
-          teamInfo.users = members
-          weakSelf?.teamInfoModel = teamInfo
-          weakSelf?.datas.removeAll()
-          weakSelf?.showDatas.removeAll()
-          weakSelf?.getData(showAllMembers)
-          weakSelf?.isRequest = false
-          weakSelf?.isLoadingMembers = false
-          weakSelf?.memberLoadError = nil
-          completion(nil)
+          weakSelf?.runOnMain {
+            teamInfo.users = members
+            weakSelf?.teamInfoModel = teamInfo
+            weakSelf?.datas.removeAll()
+            weakSelf?.showDatas.removeAll()
+            weakSelf?.getData(showAllMembers)
+            weakSelf?.isRequest = false
+            weakSelf?.isLoadingMembers = false
+            weakSelf?.memberLoadError = nil
+            completion(nil)
+          }
         } else {
           NETeamUserManager.shared.getAllTeamMembers(
             teamId,
@@ -218,6 +229,12 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
   }
 
   open func onTeamMemberUpdate(_ accountId: String) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberUpdate(accountId)
+      }
+      return
+    }
     if let tid = teamInfoModel?.team?.teamId {
       print("memberCacheDidChange tid \(tid)")
       weak var weakSelf = self
@@ -280,6 +297,12 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
   /// 群成员离开回调
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberLeft(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberLeft(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
@@ -287,24 +310,48 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
   /// - Parameter operatorAccountId: 操作者id
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberKicked(_ operatorAccountId: String, teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberKicked(operatorAccountId, teamMembers: teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群成员加入回调
   /// - Parameter teamMembers: 群成员
   open func onTeamMemberJoined(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberJoined(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群成员更新回调
   /// - Parameter teamMembers: 群成员列表
   open func onTeamMemberInfoUpdated(_ teamMembers: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberInfoUpdated(teamMembers)
+      }
+      return
+    }
     onTeamMemberChanged(teamMembers)
   }
 
   /// 群成员变更统一处理
   /// - Parameter teamMembers: 群成员
   func onTeamMemberChanged(_ members: [V2NIMTeamMember]) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in
+        self?.onTeamMemberChanged(members)
+      }
+      return
+    }
     var isCurrentTeam = false
     for member in members {
       if let currentTid = teamInfoModel?.team?.teamId, currentTid == member.teamId {
@@ -387,7 +434,7 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
                                  _ completion: @escaping (NSError?, NETeamInfoModel?) -> Void) {
     NEALog.infoLog(ModuleName + " " + className(), desc: #function + ", remainUserIds.count:\(remainUserIds.count)")
     guard let members = remainUserIds.first else {
-      completion(nil, model)
+      runOnMain { completion(nil, model) }
       return
     }
 
@@ -397,7 +444,7 @@ class TeamMemberSelectViewModel: NSObject, NETeamListener, NETeamChatUserCacheLi
 
     ContactRepo.shared.getUserWithFriend(accountIds: accids) { infos, v2Error in
       if let err = v2Error {
-        completion(err as NSError, model)
+        DispatchQueue.main.async { completion(err as NSError, model) }
       } else {
         if let users = infos {
           for index in 0 ..< members.count {
